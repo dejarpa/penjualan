@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Rekap Sales Toko</title>
+<style>
+/* layout: judul+bulan, ringkasan MTD, form closing + teks laporan, tabel harian */
+:root{--bg:#f3f6f5;--card:#fff;--fg:#12231f;--mut:#566a65;--line:#d5dfdc;--acc:#0b6e5f;--onacc:#fff;--up:#137a3d;--down:#b3261e;--warn:#8a5a00}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1715;--card:#16221f;--fg:#e6f0ed;--mut:#9bb0aa;--line:#2b3b37;--acc:#4cc7ae;--onacc:#06201a;--up:#5fd38a;--down:#ff8a80;--warn:#f0bd5c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1715;--card:#16221f;--fg:#e6f0ed;--mut:#9bb0aa;--line:#2b3b37;--acc:#4cc7ae;--onacc:#06201a;--up:#5fd38a;--down:#ff8a80;--warn:#f0bd5c;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+h1{margin:0;font-size:24px}h2{margin:0 0 10px;font-size:16px}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:end}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}
+.two{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.kpi{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.kpi b{display:block;font-size:22px}small,.mut{color:var(--mut)}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:10px}
+input,select{display:block;width:100%;box-sizing:border-box;font:inherit;padding:9px 10px;margin-top:3px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px}
+button{font:inherit;font-weight:600;padding:9px 16px;border-radius:4px;border:1px solid var(--acc);background:var(--acc);color:var(--onacc);cursor:pointer}
+button.alt{background:transparent;color:var(--acc)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}
+pre{white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:4px;margin:0 0 10px;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mut)}
+td:first-child,th:first-child{text-align:left}td button{padding:2px 8px;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Rekap Sales Toko</h1><small id="status">Masukkan PIN untuk memuat data.</small></div>
+<label style="margin:0">Bulan<select id="bulan"></select></label></header>
+<section><form id="masuk" class="row"><input type="password" id="pin" placeholder="PIN toko" aria-label="PIN toko" style="flex:1;width:auto;margin:0"><button>Masuk</button><button type="button" class="alt" id="muat">Muat ulang</button></form></section>
+<section><h2 id="judul">Ringkasan</h2><div class="kpi" id="kpi"><span class="mut">Belum ada data.</span></div></section>
+<div class="two">
+<section><h2>Input closingan</h2>
+<form id="form" novalidate>
+<label>Tanggal<input type="date" id="tgl"></label>
+<label>SPD (total sales hari ini)<input id="spd" inputmode="numeric" autocomplete="off" placeholder="contoh: 18.031.259"></label>
+<label>STD (jumlah struk)<input id="std" inputmode="numeric" autocomplete="off" placeholder="contoh: 695"></label>
+<label>Nama penginput<input id="oleh" maxlength="40"></label>
+<p id="pre" class="mut" aria-live="polite"></p>
+<div class="row"><button id="simpan" disabled>Simpan</button><button type="button" class="alt" id="batal" hidden>Batal</button></div>
+<p id="msg" role="status"></p>
+</form></section>
+<section><h2>Laporan untuk dibagikan</h2><pre id="lap">Belum ada data.</pre><button type="button" class="alt" id="salin">Salin teks</button></section>
+</div>
+<section><h2>Riwayat harian</h2><div class="scroll"><table><thead><tr><th>Tgl</th><th>SPD</th><th>STD</th><th>APC</th><th>Akum SPD</th><th>Akum STD</th><th>Akum APC</th><th>AVG SPD</th><th>AVG STD</th><th>AVG APC</th><th>G. SPD</th><th>G. STD</th><th>G. APC</th><th>Oleh</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></section>
+</main>
+<script>
+/* TEMPEL URL Web App Google Apps Script di antara tanda kutip */
+const API_URL="https://script.google.com/macros/s/AKfycbzpbIP-yIBr-8WbyvHLGG6U8pmVkdheZJ4cJLNwcKxcU7YHP-J7gB9oNyNAI9xlIboz/exec";
+const $=id=>document.getElementById(id);
+const NM=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+const pad=n=>String(n).padStart(2,"0");
+const now=new Date(),today=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
+const fmt=v=>Math.trunc(v).toLocaleString("id-ID");
+const nm=ym=>NM[+ym.slice(5)-1]+" "+ym.slice(0,4);
+const prevYm=ym=>{let y=+ym.slice(0,4),m=+ym.slice(5)-1;if(!m){m=12;y--}return y+"-"+pad(m)};
+function num(t){t=t.trim().replace(/^rp\.?\s*/i,"").replace(/,\d{1,2}$/,"").replace(/[.,\s]/g,"");return /^\d+$/.test(t)?+t:NaN}
+/* rumus sama dengan script Python */
+function hitung(raw){
+ const out={};
+ Object.keys(raw).sort().forEach(k=>{
+  const r=raw[k],ym=k.slice(0,7),d=+k.slice(8);
+  const m=out[ym]||(out[ym]={});
+  const apc=Math.trunc(r.spd/r.std),p=m[d-1];
+  const x={key:k,d,spd:r.spd,std:r.std,apc,oleh:r.oleh||"",putus:d>1&&!p,
+   as:(p?p.as:0)+r.spd,at:(p?p.at:0)+r.std,aa:(p?p.aa:0)+apc};
+  x.vs=Math.trunc(x.as/d);x.vt=Math.trunc(x.at/d);x.va=Math.trunc(x.aa/d);
+  const l=out[prevYm(ym)]?.[d];
+  const g=(a,b)=>b?Math.round((a/b*100-100)*100)/100:null;
+  x.gs=g(x.as,l?.as);x.gt=g(x.at,l?.at);x.ga=g(x.aa,l?.aa);
+  m[d]=x});
+ return out}
+const pct=v=>v===null?"-":(v>0?"+":"")+v.toFixed(2)+"%";
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+const cls=v=>v>0?"up":v<0?"down":"";
+let raw={},data={},ready=false,sel=today.slice(0,7),confirmKey=null,hapusKey=null,busy=false;
+function render(){
+ data=hitung(raw);
+ const months=[...new Set([...Object.keys(data),today.slice(0,7),sel])].sort().reverse();
+ $("bulan").replaceChildren(...months.map(m=>{const o=el("option",nm(m));o.value=m;return o}));
+ $("bulan").value=sel;
+ const rows=Object.values(data[sel]||{}).sort((a,b)=>a.d-b.d),x=rows[rows.length-1];
+ $("judul").textContent=x?"Ringkasan s/d "+x.d+" "+nm(sel):"Ringkasan "+nm(sel);
+ if(!x){$("kpi").replaceChildren(el("span","Belum ada data di bulan ini.","mut"));$("lap").textContent="Belum ada data di bulan ini."}
+ else{
+  $("kpi").replaceChildren(...[["SPD",x.as,x.vs,x.gs],["STD",x.at,x.vt,x.gt],["APC",x.aa,x.va,x.ga]].map(([n,a,v,g])=>{
+   const b=el("div");b.append(el("small","Akumulasi "+n),el("b",fmt(a)),el("div","AVG "+fmt(v)),el("div","Growth "+pct(g),cls(g)));return b}));
+  $("lap").textContent=["REKAP SALES "+x.d+" "+nm(sel),"","SPD : "+fmt(x.spd),"STD : "+fmt(x.std),"APC : "+fmt(x.apc),"","Akum SPD : "+fmt(x.as),"Akum STD : "+fmt(x.at),"Akum APC : "+fmt(x.aa),"","AVG SPD : "+fmt(x.vs),"AVG STD : "+fmt(x.vt),"AVG APC : "+fmt(x.va),"","Growth MTD vs "+nm(prevYm(sel)),"SPD : "+pct(x.gs),"STD : "+pct(x.gt),"APC : "+pct(x.ga)].join("\n")}
+ $("tb").replaceChildren(...rows.map(r=>{
+  const tr=el("tr");
+  tr.append(el("td",r.d+(r.putus?" ⚠":""),r.putus?"warn":""));
+  if(r.putus)tr.firstChild.title="Tanggal sebelumnya kosong, akumulasi mulai ulang";
+  [r.spd,r.std,r.apc,r.as,r.at,r.aa,r.vs,r.vt,r.va].forEach(v=>tr.append(el("td",fmt(v))));
+  [r.gs,r.gt,r.ga].forEach(v=>tr.append(el("td",pct(v),cls(v))));
+  tr.append(el("td",r.oleh));
+  const td=el("td"),u=el("button","Ubah","alt"),h=el("button",hapusKey===r.key?"Yakin hapus?":"Hapus","alt");
+  u.onclick=()=>{$("tgl").value=r.key;$("spd").value=fmt(r.spd);$("std").value=fmt(r.std);reset();$("form").scrollIntoView({behavior:"smooth"})};
+  h.onclick=async()=>{if(hapusKey!==r.key){hapusKey=r.key;render();return}hapusKey=null;try{await api("hapus",{key:r.key});await muat()}catch(e){$("msg").textContent="Gagal menghapus. Periksa koneksi dan PIN.";$("msg").className="down"}};
+  td.append(u," ",h);tr.append(td);return tr}));
+ if(rows.some(r=>r.putus)){const tr=el("tr"),td=el("td","⚠ Ada tanggal yang kosong sebelumnya, jadi akumulasi mulai ulang. Isi tanggal yang terlewat.","warn");td.colSpan=15;tr.append(td);$("tb").append(tr)}
+ preview()}
+function preview(){
+ const s=num($("spd").value),t=num($("std").value),k=$("tgl").value;
+ let p=s>=0&&t>0?"SPD "+fmt(s)+" · STD "+fmt(t)+" · APC "+fmt(s/t):"";
+ if(raw[k])p+=(p?". ":"")+"Tanggal ini sudah terisi (SPD "+fmt(raw[k].spd)+").";
+ $("pre").textContent=p}
+function reset(){confirmKey=null;$("simpan").textContent="Simpan";$("batal").hidden=true;$("msg").textContent="";preview()}
+$("tgl").value=today;
+try{$("oleh").value=localStorage.getItem("oleh")||""}catch(e){}
+["tgl","spd","std"].forEach(i=>$(i).addEventListener("input",reset));
+$("batal").onclick=reset;
+$("bulan").onchange=e=>{sel=e.target.value;hapusKey=null;render()};
+$("form").onsubmit=async e=>{
+ e.preventDefault();if(!ready||busy)return;
+ const k=$("tgl").value,s=num($("spd").value),t=num($("std").value),m=$("msg");
+ const fail=x=>{m.textContent=x;m.className="down"};
+ if(!k)return fail("Pilih tanggal dulu.");
+ if(k>today)return fail("Tanggal belum terjadi. Periksa lagi.");
+ if(!(s>=0))return fail("SPD harus berupa angka.");
+ if(!(t>0))return fail("STD harus angka lebih dari 0.");
+ busy=true;const ok=await muat();busy=false;if(!ok)return fail("Gagal memeriksa data. Periksa koneksi dan PIN.");
+ if(raw[k]&&confirmKey!==k){confirmKey=k;$("simpan").textContent="Ya, timpa data";$("batal").hidden=false;m.textContent="Data tanggal ini akan diganti.";m.className="warn";return}
+ busy=true;$("simpan").disabled=true;
+ const oleh=$("oleh").value.trim();try{localStorage.setItem("oleh",oleh)}catch(x){}
+ try{await api("simpan",{key:k,spd:s,std:t,oleh});await muat();
+  sel=k.slice(0,7);$("spd").value=$("std").value="";reset();render();m.textContent="Tersimpan.";m.className="up"}
+ catch(x){fail("Gagal menyimpan. Periksa koneksi dan PIN.")}
+ busy=false;$("simpan").disabled=false};
+$("salin").onclick=async()=>{try{await navigator.clipboard.writeText($("lap").textContent);$("salin").textContent="Tersalin"}catch(e){getSelection().selectAllChildren($("lap"));$("salin").textContent="Teks dipilih, salin manual"}setTimeout(()=>$("salin").textContent="Salin teks",2000)};
+render();
+async function api(aksi,isi){
+ if(!API_URL.startsWith("https://"))throw new Error("API_URL belum diisi di index.html.");
+ const r=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({aksi,pin:$("pin").value,...isi})});
+ const j=await r.json();if(!j.ok)throw new Error(j.error);return j}
+async function muat(){
+ try{const j=await api("baca");raw={};j.data.forEach(v=>raw[v.key]=v);ready=true;$("simpan").disabled=false;
+  try{localStorage.setItem("pin",$("pin").value)}catch(e){}
+  $("status").textContent="Data diperbarui "+new Date().toLocaleTimeString("id-ID");render();return true}
+ catch(e){$("status").textContent="Gagal memuat: "+e.message;return false}}
+$("masuk").onsubmit=e=>{e.preventDefault();muat()};
+$("muat").onclick=muat;
+try{$("pin").value=localStorage.getItem("pin")||""}catch(e){}
+if($("pin").value)muat();
+setInterval(()=>{if(ready&&!busy&&!document.hidden)muat()},60000);
+</script>
+
+</body>
+</html>
